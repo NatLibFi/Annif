@@ -60,6 +60,6 @@ RUN groupadd -g 998 annif_user && \
 USER annif_user
 ENV HF_HOME="/tmp"
 
-ENV GUNICORN_CMD_ARGS="--worker-class uvicorn.workers.UvicornWorker"
+ENV GUNICORN_CMD_ARGS="--worker-class uvicorn.workers.UvicornWorker --no-control-socket"
 
 CMD annif
