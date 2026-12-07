@@ -55,30 +55,26 @@ def test_english_tokenize_sentences():
     assert len(sentences) == 5
 
 
-def test_tokenize_sentences_chunking_on_timeout(monkeypatch):
+@mock.patch("nltk.tokenize.sent_tokenize")
+@mock.patch("annif.analyzer.analyzer._SENTENCE_CHUNK_CHARS", 200)
+def test_tokenize_sentences_chunking_on_timeout(sent_tokenize):
     """If sent_tokenize raises TimeoutError (NLTK's regex time limit),
     tokenize_sentences must retry in chunks (split at paragraph/word
     boundaries) instead of propagating the error."""
-    import nltk.tokenize
-
-    import annif.analyzer.analyzer as analyzer_mod
-
-    analyzer = annif.analyzer.get_analyzer("snowball(english)")
-    monkeypatch.setattr(analyzer_mod, "_SENTENCE_CHUNK_CHARS", 200)
-
-    calls = []
 
     def fake_sent_tokenize(text):
-        calls.append(text)
         if len(text) > 200:
             raise TimeoutError("simulated NLTK regex time limit")
         return ["sentence of the chunk"]
 
-    monkeypatch.setattr(nltk.tokenize, "sent_tokenize", fake_sent_tokenize)
+    sent_tokenize.side_effect = fake_sent_tokenize
+
+    analyzer = annif.analyzer.get_analyzer("snowball(english)")
 
     text = "word " * 100  # one long "paragraph" of 500 chars
     sentences = analyzer.tokenize_sentences(text)
 
+    calls = [call.args[0] for call in sent_tokenize.call_args_list]
     # first call on the whole text (which failed), then one per chunk
     assert len(calls[0]) > 200
     assert all(len(chunk) <= 200 for chunk in calls[1:])
