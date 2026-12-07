@@ -61,10 +61,6 @@ def test_tokenize_sentences_chunking_on_timeout(caplog):
     """If NLTK's regex time limit (nltk.redos) is exceeded,
     tokenize_sentences must retry in chunks (split at paragraph/word
     boundaries) instead of propagating the TimeoutError.
-
-    The limit is patched to 0.05 s: the 12000-char pathological text
-    takes ~0.15 s to tokenize (reliably above the limit), while each
-    500-char chunk takes ~0.02 s (reliably below it).
     """
     analyzer = annif.analyzer.get_analyzer("snowball(english)")
 
@@ -72,24 +68,22 @@ def test_tokenize_sentences_chunking_on_timeout(caplog):
     with caplog.at_level("WARNING", logger="annif"):
         sentences = analyzer.tokenize_sentences(text)
 
-    # a real NLTK TimeoutError was caught and reported
     assert any(
         "exceeded the NLTK regex time limit" in record.getMessage()
         for record in caplog.records
     )
-    # all content is preserved in the chunked result
     assert " ".join(sentences).split() == text.split()
 
 
 def test_iter_sentence_chunks_respects_max_chars():
     """_iter_sentence_chunks must not yield chunks over max_chars, must
     split at word boundaries, and must skip empty lines."""
-    import annif.analyzer.analyzer as analyzer_mod
+    from annif.analyzer import analyzer
 
     max_chars = 20
     words = [f"word{i}" for i in range(100)]
     text = "first line\n\n" + " ".join(words)
-    chunks = list(analyzer_mod.Analyzer._iter_sentence_chunks(text, max_chars))
+    chunks = list(analyzer.Analyzer._iter_sentence_chunks(text, max_chars))
     assert all(len(chunk) <= max_chars for chunk in chunks)
     # all words preserved, order intact, no fragments
     assert " ".join(chunks).split() == ("first line " + " ".join(words)).split()
