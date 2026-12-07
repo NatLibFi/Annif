@@ -55,6 +55,65 @@ def test_english_tokenize_sentences():
     assert len(sentences) == 5
 
 
+def test_tokenize_sentences_chunking_on_timeout(monkeypatch):
+    """If sent_tokenize raises TimeoutError (NLTK's regex time limit),
+    tokenize_sentences must retry in chunks (split at paragraph/word
+    boundaries) instead of propagating the error."""
+    import nltk.tokenize
+
+    import annif.analyzer.analyzer as analyzer_mod
+
+    analyzer = annif.analyzer.get_analyzer("snowball(english)")
+    monkeypatch.setattr(analyzer_mod, "_SENTENCE_CHUNK_CHARS", 200)
+
+    calls = []
+
+    def fake_sent_tokenize(text):
+        calls.append(text)
+        if len(text) > 200:
+            raise TimeoutError("simulated NLTK regex time limit")
+        return ["sentence of the chunk"]
+
+    monkeypatch.setattr(nltk.tokenize, "sent_tokenize", fake_sent_tokenize)
+
+    text = "word " * 100  # one long "paragraph" of 500 chars
+    sentences = analyzer.tokenize_sentences(text)
+
+    # first call on the whole text (which failed), then one per chunk
+    assert len(calls[0]) > 200
+    assert all(len(chunk) <= 200 for chunk in calls[1:])
+    # all chunks' sentences are returned
+    assert sentences == ["sentence of the chunk"] * (len(calls) - 1)
+    # no content lost: chunks cover the whole text
+    assert " ".join(" ".join(calls[1:]).split()) == text.strip()
+
+
+def test_tokenize_sentences_no_timeout_no_chunking(monkeypatch):
+    """With the normal (generous) timeout, tokenize_sentences must return
+    exactly what sent_tokenize returns - no chunking on the fast path."""
+    import nltk.tokenize
+
+    analyzer = annif.analyzer.get_analyzer("snowball(english)")
+
+    text = "One sentence. Two sentences. A third?"
+    expected = nltk.tokenize.sent_tokenize(text)
+    assert analyzer.tokenize_sentences(text) == expected
+
+
+def test_iter_sentence_chunks_respects_max_chars():
+    """_iter_sentence_chunks must not yield chunks over max_chars, must
+    split at word boundaries, and must skip empty lines."""
+    import annif.analyzer.analyzer as analyzer_mod
+
+    max_chars = 20
+    words = [f"word{i}" for i in range(100)]
+    text = "first line\n\n" + " ".join(words)
+    chunks = list(analyzer_mod.Analyzer._iter_sentence_chunks(text, max_chars))
+    assert all(len(chunk) <= max_chars for chunk in chunks)
+    # all words preserved, order intact, no fragments
+    assert " ".join(chunks).split() == ("first line " + " ".join(words)).split()
+
+
 def test_english_tokenize_words():
     analyzer = annif.analyzer.get_analyzer("snowball(english)")
     text = """To take a trivial example, which of us ever undertakes
