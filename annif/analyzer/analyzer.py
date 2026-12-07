@@ -5,6 +5,7 @@ from __future__ import annotations
 import abc
 import functools
 import unicodedata
+from collections.abc import Iterator
 
 import annif
 
@@ -12,6 +13,7 @@ logger = annif.logger
 
 _KEY_TOKEN_MIN_LENGTH = "token_min_length"
 _NLTK_TOKENIZER_DATA = "punkt_tab"
+_SENTENCE_CHUNK_CHARS = 50_000
 
 
 class Analyzer(metaclass=abc.ABCMeta):
@@ -47,10 +49,50 @@ class Analyzer(metaclass=abc.ABCMeta):
                 raise
 
     def tokenize_sentences(self, text: str) -> list[str]:
-        """Tokenize a piece of text (e.g. a document) into sentences."""
+        """Tokenize a piece of text (e.g. a document) into sentences.
+
+        The text is tokenized as a whole. If NLTK's regex time limit
+        (nltk.redos, 5 s by default) aborts the run on pathological text,
+        the text is retried in chunks of at most _SENTENCE_CHUNK_CHARS
+        characters (split at paragraph, then word boundaries) so that
+        each individual regex run stays well under the limit.
+        """
         import nltk.tokenize
 
-        return nltk.tokenize.sent_tokenize(text)
+        try:
+            return nltk.tokenize.sent_tokenize(text)
+        except TimeoutError:
+            logger.warning(
+                f"sent_tokenize of {len(text)}-char text exceeded the NLTK regex "
+                f"time limit; retrying in chunks of {_SENTENCE_CHUNK_CHARS} chars",
+            )
+            return [
+                sentence
+                for chunk in self._iter_sentence_chunks(text, _SENTENCE_CHUNK_CHARS)
+                for sentence in nltk.tokenize.sent_tokenize(chunk)
+            ]
+
+    @classmethod
+    def _iter_sentence_chunks(
+        cls, text: str, max_chars: int = _SENTENCE_CHUNK_CHARS
+    ) -> Iterator[str]:
+        """Split text into paragraphs, further splitting over-long
+        paragraphs on whitespace, so that no chunk exceeds max_chars."""
+        for line in text.splitlines():
+            if not line.strip():
+                continue
+            if len(line) <= max_chars:
+                yield line
+                continue
+            buf = ""
+            for word in line.split():
+                if buf and len(buf) + 1 + len(word) > max_chars:
+                    yield buf
+                    buf = word
+                else:
+                    buf = f"{buf} {word}".strip()
+            if buf:
+                yield buf
 
     @functools.lru_cache(maxsize=50000)
     def is_valid_token(self, word: str) -> bool:
