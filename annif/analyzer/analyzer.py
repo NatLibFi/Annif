@@ -63,10 +63,8 @@ class Analyzer(metaclass=abc.ABCMeta):
             return nltk.tokenize.sent_tokenize(text)
         except TimeoutError:
             logger.warning(
-                "sent_tokenize of %d-char text exceeded the NLTK regex "
-                "time limit; retrying in chunks of %d chars",
-                len(text),
-                _SENTENCE_CHUNK_CHARS,
+                f"sent_tokenize of {len(text)}-char text exceeded the NLTK regex "
+                f"time limit; retrying in chunks of {_SENTENCE_CHUNK_CHARS} chars",
             )
             return [
                 sentence
