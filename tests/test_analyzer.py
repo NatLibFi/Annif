@@ -55,33 +55,30 @@ def test_english_tokenize_sentences():
     assert len(sentences) == 5
 
 
-@mock.patch("nltk.tokenize.sent_tokenize")
-@mock.patch("annif.analyzer.analyzer._SENTENCE_CHUNK_CHARS", 200)
-def test_tokenize_sentences_chunking_on_timeout(sent_tokenize):
-    """If sent_tokenize raises TimeoutError (NLTK's regex time limit),
+@mock.patch("nltk.redos.DEFAULT_TIMEOUT", 0.05)
+@mock.patch("annif.analyzer.analyzer._SENTENCE_CHUNK_CHARS", 500)
+def test_tokenize_sentences_chunking_on_timeout(caplog):
+    """If NLTK's regex time limit (nltk.redos) is exceeded,
     tokenize_sentences must retry in chunks (split at paragraph/word
-    boundaries) instead of propagating the error."""
+    boundaries) instead of propagating the TimeoutError.
 
-    def fake_sent_tokenize(text):
-        if len(text) > 200:
-            raise TimeoutError("simulated NLTK regex time limit")
-        return ["sentence of the chunk"]
-
-    sent_tokenize.side_effect = fake_sent_tokenize
-
+    The limit is patched to 0.05 s: the 12000-char pathological text
+    takes ~0.15 s to tokenize (reliably above the limit), while each
+    500-char chunk takes ~0.02 s (reliably below it).
+    """
     analyzer = annif.analyzer.get_analyzer("snowball(english)")
 
-    text = "word " * 100  # one long "paragraph" of 500 chars
-    sentences = analyzer.tokenize_sentences(text)
+    text = "a. " * 4000  # one long "paragraph" of 12000 chars
+    with caplog.at_level("WARNING", logger="annif"):
+        sentences = analyzer.tokenize_sentences(text)
 
-    calls = [call.args[0] for call in sent_tokenize.call_args_list]
-    # first call on the whole text (which failed), then one per chunk
-    assert len(calls[0]) > 200
-    assert all(len(chunk) <= 200 for chunk in calls[1:])
-    # all chunks' sentences are returned
-    assert sentences == ["sentence of the chunk"] * (len(calls) - 1)
-    # no content lost: chunks cover the whole text
-    assert " ".join(" ".join(calls[1:]).split()) == text.strip()
+    # a real NLTK TimeoutError was caught and reported
+    assert any(
+        "exceeded the NLTK regex time limit" in record.getMessage()
+        for record in caplog.records
+    )
+    # all content is preserved in the chunked result
+    assert " ".join(sentences).split() == text.split()
 
 
 def test_iter_sentence_chunks_respects_max_chars():
