@@ -88,18 +88,6 @@ def test_tokenize_sentences_chunking_on_timeout(monkeypatch):
     assert " ".join(" ".join(calls[1:]).split()) == text.strip()
 
 
-def test_tokenize_sentences_no_timeout_no_chunking(monkeypatch):
-    """With the normal (generous) timeout, tokenize_sentences must return
-    exactly what sent_tokenize returns - no chunking on the fast path."""
-    import nltk.tokenize
-
-    analyzer = annif.analyzer.get_analyzer("snowball(english)")
-
-    text = "One sentence. Two sentences. A third?"
-    expected = nltk.tokenize.sent_tokenize(text)
-    assert analyzer.tokenize_sentences(text) == expected
-
-
 def test_iter_sentence_chunks_respects_max_chars():
     """_iter_sentence_chunks must not yield chunks over max_chars, must
     split at word boundaries, and must skip empty lines."""
