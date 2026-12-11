@@ -33,7 +33,7 @@ dependencies = [
     "huggingface-hub~=2.4.0",
     "joblib~=1.6.0",
     "jsonschema~=4.26.0",
-    "nltk~=3.10.3",
+    "nltk==3.10.3",
     "numpy~=2.4.6",
     "optuna~=5.0.0",
     "python-dateutil~=4.0.0",
