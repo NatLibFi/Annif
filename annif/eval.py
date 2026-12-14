@@ -232,7 +232,10 @@ class EvaluationBatch:
 
         zipped = zip(
             [subj.uri for subj in self._subject_index],  # URI
-            [subj.labels[language] for subj in self._subject_index],  # Label
+            [
+                subj.labels[language] if subj.labels else ""
+                for subj in self._subject_index
+            ],  # Label (empty for deprecated subjects)
             y_true.sum(axis=1),  # Support
             true_pos,  # True positives
             false_pos,  # False positives
