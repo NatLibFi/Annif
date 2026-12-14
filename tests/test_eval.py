@@ -5,6 +5,7 @@ from scipy.sparse import csr_array
 import annif.corpus
 import annif.eval
 import annif.suggestion
+import annif.vocab
 
 
 def test_true_positives():
@@ -158,3 +159,34 @@ def test_evaluation_batch(subject_index, tmpdir):
         )
         + "\n"
     )
+
+
+def test_evaluation_batch_results_file_with_deprecated_subject(tmpdir):
+    subject_index = annif.vocab.SubjectIndexFile()
+    subject_index.append(
+        annif.vocab.Subject(
+            uri="http://example.org/a", labels={"en": "alpha"}, notation=None
+        )
+    )
+    # deprecated subject, e.g. removed by a vocabulary update
+    subject_index.append(
+        annif.vocab.Subject(uri="http://example.org/b", labels=None, notation=None)
+    )
+    subject_index.append(
+        annif.vocab.Subject(
+            uri="http://example.org/c", labels={"en": "gamma"}, notation=None
+        )
+    )
+    batch = annif.eval.EvaluationBatch(subject_index)
+
+    gold_set = annif.corpus.SubjectSet([2])
+    hits = [annif.suggestion.SubjectSuggestion(subject_id=2, score=1.0)]
+    batch.evaluate_many([hits], [gold_set])
+    outfile = tmpdir.join("results.tsv")
+    batch.results(results_file=outfile.open("w"), language="en")
+
+    output = outfile.readlines()
+    assert len(output) == 4
+    assert output[1].split("\t")[:3] == ["http://example.org/a", "alpha", "0"]
+    assert output[2].split("\t")[:3] == ["http://example.org/b", "", "0"]
+    assert output[3].split("\t")[:3] == ["http://example.org/c", "gamma", "1"]
