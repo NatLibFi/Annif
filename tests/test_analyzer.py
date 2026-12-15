@@ -26,7 +26,7 @@ _TEXT = (
 )
 
 _WORD_TOKENIZE_RATIO_LIMIT = 150
-_SENT_TOKENIZE_RATIO_LIMIT = 15
+_SENT_TOKENIZE_RATIO_LIMIT = 25
 
 
 def _best_call_time_us(func, iterations=500, rounds=5) -> float:
