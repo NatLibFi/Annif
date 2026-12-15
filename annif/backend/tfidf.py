@@ -152,6 +152,9 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
         )
 
         # Compute cosine similarity between query and indexed corpus
-        similarities = query_vector @ self._tfidf_matrix.T
+        similarities = csr_array(query_vector @ self._tfidf_matrix.T)
+        # The matrix has a row for each subject of the vocabulary at training
+        # time. Subjects added since then get no score.
+        similarities.resize((similarities.shape[0], len(self.project.subjects)))
 
-        return SuggestionBatch(csr_array(similarities)).filter(int(params["limit"]))
+        return SuggestionBatch(similarities).filter(int(params["limit"]))
