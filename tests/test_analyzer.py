@@ -138,5 +138,13 @@ def test_nltk_tokenize_performance_not_regressed():
     word_us = _best_call_time_us(lambda: analyzer.tokenize_words(_TEXT))
     sentence_us = _best_call_time_us(lambda: analyzer.tokenize_sentences(_TEXT))
 
-    assert word_us / reference_us < _WORD_TOKENIZE_RATIO_LIMIT
-    assert sentence_us / reference_us < _SENT_TOKENIZE_RATIO_LIMIT
+    assert word_us / reference_us < _WORD_TOKENIZE_RATIO_LIMIT, (
+        f"tokenize_words took {word_us:.0f} µs, "
+        f"{word_us / reference_us:.0f}x the str.split reference of "
+        f"{reference_us:.0f} µs"
+    )
+    assert sentence_us / reference_us < _SENT_TOKENIZE_RATIO_LIMIT, (
+        f"tokenize_sentences took {sentence_us:.0f} µs, "
+        f"{sentence_us / reference_us:.0f}x the str.split reference of "
+        f"{reference_us:.0f} µs"
+    )
