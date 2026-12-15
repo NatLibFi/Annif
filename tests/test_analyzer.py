@@ -127,22 +127,31 @@ def test_simple_analyzer_token_size():
     assert len(tokens) == 2
 
 
-def test_nltk_tokenize_performance_not_regressed():
+def test_nltk_tokenize_words_performance():
     """Guard against the nltk tokenizer performance regression by measuring
-    the cost of tokenize_words and tokenize_sentences relative to str.split,
-    which cancels out machine speed differences between local and CI
-    environments."""
+    the cost of tokenize_words relative to str.split, which cancels out
+    machine speed differences between local and CI environments."""
     analyzer = annif.analyzer.get_analyzer("snowball(english)")
 
     reference_us = _best_call_time_us(lambda: _TEXT.split())
     word_us = _best_call_time_us(lambda: analyzer.tokenize_words(_TEXT))
-    sentence_us = _best_call_time_us(lambda: analyzer.tokenize_sentences(_TEXT))
 
     assert word_us / reference_us < _WORD_TOKENIZE_RATIO_LIMIT, (
         f"tokenize_words took {word_us:.0f} µs, "
         f"{word_us / reference_us:.0f}x the str.split reference of "
         f"{reference_us:.0f} µs"
     )
+
+
+def test_nltk_tokenize_sentences_performance():
+    """Guard against the nltk tokenizer performance regression by measuring
+    the cost of tokenize_sentences relative to str.split, which cancels out
+    machine speed differences between local and CI environments."""
+    analyzer = annif.analyzer.get_analyzer("snowball(english)")
+
+    reference_us = _best_call_time_us(lambda: _TEXT.split())
+    sentence_us = _best_call_time_us(lambda: analyzer.tokenize_sentences(_TEXT))
+
     assert sentence_us / reference_us < _SENT_TOKENIZE_RATIO_LIMIT, (
         f"tokenize_sentences took {sentence_us:.0f} µs, "
         f"{sentence_us / reference_us:.0f}x the str.split reference of "
