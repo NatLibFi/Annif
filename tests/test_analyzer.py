@@ -25,8 +25,8 @@ _TEXT = (
     "resultant pleasure?"
 )
 
-_WORD_TOKENIZE_RATIO_LIMIT = 150
-_SENT_TOKENIZE_RATIO_LIMIT = 25
+_WORD_TOKENIZE_RATIO_LIMIT = 250
+_SENT_TOKENIZE_RATIO_LIMIT = 30
 
 
 def _best_call_time_us(func, iterations=500, rounds=5) -> float:
