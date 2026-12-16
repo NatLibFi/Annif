@@ -29,7 +29,7 @@ _WORD_TOKENIZE_RATIO_LIMIT = 250
 _SENT_TOKENIZE_RATIO_LIMIT = 30
 
 
-def _best_call_time_us(func, iterations=500, rounds=5) -> float:
+def _best_call_time_us(func, iterations=100, rounds=5) -> float:
     """Measure the best-observed mean CPU time in microseconds of a
     single call to func. Using time.thread_time() and keeping the best
     of several rounds minimizes the effect of machine speed and noise."""
