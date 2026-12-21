@@ -7,6 +7,7 @@ import os.path
 import tempfile
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from scipy.sparse import csr_array, load_npz, save_npz
 from sklearn.preprocessing import normalize
 
@@ -157,4 +158,20 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
         # time. Subjects added since then get no score.
         similarities.resize((similarities.shape[0], len(self.project.subjects)))
 
+        self._drop_deprecated_subject_scores(similarities)
+
         return SuggestionBatch(similarities).filter(int(params["limit"]))
+
+    def _drop_deprecated_subject_scores(self, similarities: csr_array) -> None:
+        """Zero out the scores of subjects that are not active anymore, e.g.
+        subjects removed from the vocabulary after the model was trained and
+        kept as deprecated in their original subject ID slot. Since subject
+        IDs are stable across vocabulary updates, a score whose subject ID is
+        no longer active must not be suggested."""
+        active = np.zeros(len(self.project.subjects), dtype=bool)
+        for subject_id, _ in self.project.subjects.active:
+            active[subject_id] = True
+        keep = active[similarities.indices]
+        if not keep.all():
+            similarities.data[~keep] = 0.0
+            similarities.eliminate_zeros()

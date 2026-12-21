@@ -160,3 +160,68 @@ def test_tfidf_suggest_after_vocab_update_adds_subjects(tmpdir):
     eval_batch = annif.eval.EvaluationBatch(subjects)
     eval_batch.evaluate_many(batch, [SubjectSet([2])])
     assert eval_batch.results(metrics=["F1@5"])["F1@5"] == 1.0
+
+
+def test_tfidf_suggest_after_vocab_update_removes_subject(tmpdir):
+    """A subject removed from the vocabulary after training is kept as
+    deprecated in its original subject ID slot; its stale score must be
+    dropped from the suggestions, and the remaining subjects keep working."""
+    subjects = annif.vocab.SubjectIndexFile()
+    for letter, label in (("a", "alpha"), ("b", "beta"), ("c", "gamma")):
+        subjects.append(
+            annif.vocab.Subject(
+                uri=f"http://example.org/{letter}",
+                labels={"en": label},
+                notation=None,
+            )
+        )
+    project = unittest.mock.Mock()
+    project.analyzer = annif.analyzer.get_analyzer("simple")
+    project.subjects = subjects
+    project.datadir = str(tmpdir)
+    tfidf_type = annif.backend.get_backend("tfidf")
+    tfidf = tfidf_type(backend_id="tfidf", config_params={"limit": 10}, project=project)
+    tfidf.train(
+        DocumentList(
+            [
+                Document(
+                    text="alpha particles alpha decay", subject_set=SubjectSet([0])
+                ),
+                Document(
+                    text="beta testing beta software", subject_set=SubjectSet([1])
+                ),
+                Document(text="gamma rays gamma burst", subject_set=SubjectSet([2])),
+            ]
+        )
+    )
+
+    # simulate a vocabulary update where b is removed (deprecated) and d is added
+    updated = annif.vocab.SubjectIndexFile()
+    updated.append(
+        annif.vocab.Subject(
+            uri="http://example.org/a", labels={"en": "alpha"}, notation=None
+        )
+    )
+    updated.append(
+        annif.vocab.Subject(uri="http://example.org/b", labels=None, notation=None)
+    )
+    updated.append(
+        annif.vocab.Subject(
+            uri="http://example.org/c", labels={"en": "gamma"}, notation=None
+        )
+    )
+    updated.append(
+        annif.vocab.Subject(
+            uri="http://example.org/d", labels={"en": "delta"}, notation=None
+        )
+    )
+    project.subjects = updated
+    tfidf = tfidf_type(backend_id="tfidf", config_params={"limit": 10}, project=project)
+
+    batch = tfidf.suggest([Document(text="beta testing beta software")])
+    assert batch.array.shape == (1, 4)
+    # the stale score of the deprecated subject b (id 1) is dropped
+    assert [s.subject_id for s in batch[0]] == []
+
+    batch = tfidf.suggest([Document(text="gamma burst")])
+    assert [s.subject_id for s in batch[0]] == [2]
