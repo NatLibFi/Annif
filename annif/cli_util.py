@@ -246,6 +246,11 @@ def parse_backend_params(
     option into a nested dict structure"""
     backend_params = collections.defaultdict(dict)
     for beparam in backend_param:
+        if "." not in beparam or "=" not in beparam.split(".", 1)[1]:
+            raise click.BadParameter(
+                f"--backend-param '{beparam}'. "
+                + "Expected <backend>.<parameter>=<value>."
+            )
         backend, param = beparam.split(".", 1)
         key, val = param.split("=", 1)
         _validate_backend_params(backend, beparam, project)

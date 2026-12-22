@@ -548,6 +548,22 @@ def test_suggest_param_backend_nonexistent():
     assert result.exit_code != 0
 
 
+@pytest.mark.parametrize("beparam", ["score=0.8", "dummy.score", "dummy"])
+def test_suggest_param_backend_bad_syntax(beparam):
+    failed_result = runner.invoke(
+        annif.cli.cli,
+        ["suggest", "--backend-param", beparam, "dummy-fi"],
+        input="kissa",
+    )
+    assert failed_result.exception
+    assert failed_result.exit_code != 0
+    assert (
+        f"Invalid value: --backend-param '{beparam}'. "
+        + "Expected <backend>.<parameter>=<value>."
+        in failed_result.output
+    )
+
+
 def test_suggest_ensemble():
     result = runner.invoke(
         annif.cli.cli, ["suggest", "ensemble"], input="the cat sat on the mat"
