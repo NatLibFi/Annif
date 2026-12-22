@@ -503,6 +503,34 @@ def test_docfile_jsonl_invalid(tmpdir, subject_index, caplog):
     assert "JSON validation failed" in caplog.text
 
 
+def test_docfile_jsonl_no_known_subjects(tmpdir, subject_index):
+    docfile = tmpdir.join("documents.jsonl")
+    lines = (
+        '{"text": "Läntinen", '
+        + '"subjects": [{"uri": "http://www.yso.fi/onto/yso/p2557"}]}',
+        '{"text": "Oulunlinnan", "subjects": []}',
+        '{"text": "Harald Hirmuinen", '
+        + '"subjects": [{"uri": "http://example.org/unknown"}]}',
+    )
+    docfile.write("\n".join(lines))
+
+    # documents without known subjects are kept when subjects are not required
+    corpus = annif.corpus.DocumentFileJSONL(
+        str(docfile), subject_index, "fi", require_subjects=False
+    )
+    docs = list(corpus.documents)
+    assert [doc.text for doc in docs] == ["Läntinen", "Oulunlinnan", "Harald Hirmuinen"]
+    assert len(docs[0].subject_set) == 1
+    assert not docs[1].subject_set
+    assert not docs[2].subject_set
+
+    # ...but skipped when subjects are required
+    corpus = annif.corpus.DocumentFileJSONL(
+        str(docfile), subject_index, "fi", require_subjects=True
+    )
+    assert [doc.text for doc in corpus.documents] == ["Läntinen"]
+
+
 def test_docfile_tsv_bom(tmpdir, subject_index):
     docfile = tmpdir.join("documents_bom.tsv")
     data = """Läntinen\t<http://www.yso.fi/onto/yso/p2557>

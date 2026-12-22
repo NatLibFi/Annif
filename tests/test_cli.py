@@ -933,6 +933,28 @@ def test_index_jsonl(tmpdir):
     assert data2["document_id"] == "HH"
 
 
+def test_index_jsonl_no_known_subjects(tmpdir):
+    docfile = tmpdir.join("documents.jsonl")
+    lines = (
+        '{"text": "Läntinen", "document_id": "L", "subjects": []}',
+        '{"text": "Oulunlinnan", "document_id": "O", '
+        + '"subjects": [{"uri": "http://example.org/unknown"}]}',
+        '{"text": "Harald Hirmuinen", "document_id": "HH", '
+        + '"subjects": [{"uri": "http://example.org/dummy"}]}',
+    )
+    docfile.write("\n".join(lines))
+
+    result = runner.invoke(annif.cli.cli, ["index", "dummy-en", str(docfile)])
+    assert not result.exception
+    assert result.exit_code == 0
+
+    outfile = tmpdir.join("documents.annif.jsonl")
+    lines = outfile.readlines()
+    assert [json.loads(line)["document_id"] for line in lines] == ["L", "O", "HH"]
+    for line in lines:
+        assert len(json.loads(line)["results"]) == 1
+
+
 def test_index_tsv_with_language_override(tmpdir):
     docfile = tmpdir.join("documents.tsv")
     lines = (
