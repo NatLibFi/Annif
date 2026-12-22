@@ -328,6 +328,26 @@ def test_get_project_novocab(registry):
         project.vocab
 
 
+def test_get_project_invalid_vocab_spec(registry, tmp_path):
+    project = annif.project.AnnifProject(
+        "invalid-vocab-spec",
+        {
+            "name": "Dummy with invalid vocab specification",
+            "language": "fi",
+            "backend": "dummy",
+            "vocab": "dummy(fi",
+        },
+        str(tmp_path),
+        registry,
+    )
+    with pytest.raises(ConfigurationException, match="Invalid vocabulary spec"):
+        project.vocab
+    # the project can still be listed, like a project with no vocab
+    dumped = project.dump()
+    assert dumped["vocab"] is None
+    assert dumped["vocab_language"] is None
+
+
 def test_get_project_nobackend(registry):
     project = registry.get_project("nobackend")
     with pytest.raises(ConfigurationException):
