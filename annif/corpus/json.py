@@ -56,7 +56,7 @@ def json_to_document(
         subject_set = _subjects_to_subject_set(
             data.get("subjects", []), subject_index, language
         )
-        if not subject_set:
+        if require_subjects and not subject_set:
             return None
     else:
         subject_set = None
