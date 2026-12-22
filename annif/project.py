@@ -198,7 +198,10 @@ class AnnifProject(DatadirMixin):
 
         match = re.match(r"([\w-]+)(\((.*)\))?$", self.vocab_spec)
         if match is None:
-            raise ValueError(f"Invalid vocabulary specification: {self.vocab_spec}")
+            raise ConfigurationException(
+                f"Invalid vocabulary specification: {self.vocab_spec}",
+                project_id=self.project_id,
+            )
         vocab_id = match.group(1)
         posargs, self._vocab_kwargs = parse_args(match.group(3))
         self._vocab_lang = posargs[0] if posargs else self.language
