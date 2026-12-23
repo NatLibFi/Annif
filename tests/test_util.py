@@ -2,11 +2,15 @@
 
 import importlib.metadata
 import logging
+import unittest.mock
 
 import pytest
 
+import annif.cli_util
 import annif.util
 from annif.exception import ConfigurationException
+from annif.suggestion import SubjectSuggestion
+from annif.vocab import Subject, SubjectIndexFile
 
 from .util import umask_context
 
@@ -177,3 +181,22 @@ def test_parse_sources_not_a_number_raises(sourcedef):
         annif.util.parse_sources(sourcedef)
     assert "is not a number" in str(excinfo.value)
     assert sourcedef in str(excinfo.value)
+
+
+def test_show_suggestions_skips_deprecated_subject(capsys):
+    subjects = SubjectIndexFile()
+    subjects.append(Subject("http://example.org/a", {"en": "alpha"}, None))
+    subjects.append(Subject("http://example.org/b", None, None))  # deprecated
+    suggestions = [SubjectSuggestion(1, 0.75), SubjectSuggestion(0, 0.5)]
+
+    results = annif.util.suggestion_results_to_list([suggestions], subjects, "en")
+    annif.cli_util.show_hits(suggestions, unittest.mock.Mock(subjects=subjects), "en")
+
+    expected = {
+        "uri": "http://example.org/a",
+        "label": "alpha",
+        "notation": None,
+        "score": 0.5,
+    }
+    assert results == [{"results": [expected]}]
+    assert capsys.readouterr().out == "<http://example.org/a>\talpha\t0.5000\n"

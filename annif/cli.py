@@ -399,8 +399,11 @@ def run_index(
                     if doc.document_id:
                         output_data["document_id"] = doc.document_id
                 output_data["results"] = [
-                    suggestion_to_dict(suggestion, project.subjects, lang)
+                    result
                     for suggestion in suggestions
+                    if (
+                        result := suggestion_to_dict(suggestion, project.subjects, lang)
+                    )
                 ]
                 stream.write(json.dumps(output_data) + "\n")
 

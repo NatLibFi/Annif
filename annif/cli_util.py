@@ -227,10 +227,14 @@ def show_hits(
     Print subject suggestions to the console or a file. The suggestions are displayed as
     a table, with one row per hit. Each row contains the URI, label, possible notation,
     and score of the suggestion. The label is given in the specified language.
+    Hits whose subject is not available, e.g. deprecated, are skipped.
     """
     template = "<{}>\t{}\t{:.04f}"
     for hit in hits:
-        subj = project.subjects[hit.subject_id]
+        try:
+            subj = project.subjects[hit.subject_id]
+        except IndexError:  # deprecated subject
+            continue
         line = template.format(
             subj.uri,
             "\t".join(filter(None, (subj.labels[lang], subj.notation))),
