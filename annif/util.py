@@ -183,8 +183,13 @@ def metric_code(metric):
 
 def suggestion_to_dict(
     suggestion: SubjectSuggestion, subject_index: SubjectIndex, language: str
-) -> dict[str, str | float | None]:
-    subject = subject_index[suggestion.subject_id]
+) -> dict[str, str | float | None] | None:
+    """Convert a suggestion to a dict, or return None if its subject is not
+    available, e.g. deprecated."""
+    try:
+        subject = subject_index[suggestion.subject_id]
+    except IndexError:
+        return None
     return {
         "uri": subject.uri,
         "label": subject.labels[language],
@@ -199,8 +204,9 @@ def suggestion_results_to_list(
     return [
         {
             "results": [
-                suggestion_to_dict(suggestion, subjects, lang)
+                result
                 for suggestion in suggestions
+                if (result := suggestion_to_dict(suggestion, subjects, lang))
             ]
         }
         for suggestions in suggestion_results

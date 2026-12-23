@@ -7,6 +7,7 @@ import os.path
 import tempfile
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 from scipy.sparse import csr_array, load_npz, save_npz
 from sklearn.preprocessing import normalize
 
@@ -156,5 +157,11 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
         # The matrix has a row for each subject of the vocabulary at training
         # time. Subjects added since then get no score.
         similarities.resize((similarities.shape[0], len(self.project.subjects)))
+        # Subjects removed or excluded since then must not get a score. Drop them
+        # before applying the limit, so they don't replace valid suggestions.
+        is_active = np.zeros(similarities.shape[1], dtype=bool)
+        is_active[[subject_id for subject_id, _ in self.project.subjects.active]] = True
+        similarities.data[~is_active[similarities.indices]] = 0.0
+        similarities.eliminate_zeros()
 
         return SuggestionBatch(similarities).filter(int(params["limit"]))

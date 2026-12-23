@@ -160,3 +160,42 @@ def test_tfidf_suggest_after_vocab_update_adds_subjects(tmpdir):
     eval_batch = annif.eval.EvaluationBatch(subjects)
     eval_batch.evaluate_many(batch, [SubjectSet([2])])
     assert eval_batch.results(metrics=["F1@5"])["F1@5"] == 1.0
+
+
+def test_tfidf_suggest_after_vocab_update_removes_subject(tmpdir):
+    """A subject removed from the vocabulary after training is not suggested
+    and does not use up the limit."""
+    vocab = [
+        annif.vocab.Subject(
+            uri=f"http://example.org/{letter}", labels={"en": label}, notation=None
+        )
+        for letter, label in (("a", "alpha"), ("b", "beta"), ("c", "gamma"))
+    ]
+    project = unittest.mock.Mock()
+    project.analyzer = annif.analyzer.get_analyzer("simple")
+    project.subjects = annif.vocab.SubjectIndexFile()
+    for subject in vocab:
+        project.subjects.append(subject)
+    project.datadir = str(tmpdir)
+    tfidf_type = annif.backend.get_backend("tfidf")
+    tfidf = tfidf_type(backend_id="tfidf", config_params={"limit": 1}, project=project)
+    tfidf.train(
+        DocumentList(
+            [
+                Document(text="alpha particles", subject_set=SubjectSet([0])),
+                Document(text="beta testing", subject_set=SubjectSet([1])),
+                Document(text="gamma rays", subject_set=SubjectSet([2])),
+            ]
+        )
+    )
+    docs = [Document(text="beta testing gamma")]
+    assert [s.subject_id for s in tfidf.suggest(docs)[0]] == [1]
+
+    # a removed subject keeps its place in the vocabulary, but has no labels
+    project.subjects = annif.vocab.SubjectIndexFile()
+    for subject in (vocab[0], vocab[1]._replace(labels=None), vocab[2]):
+        project.subjects.append(subject)
+    batch = tfidf.suggest(docs)
+
+    assert batch.array.shape == (1, 3)
+    assert [s.subject_id for s in batch[0]] == [2]
