@@ -163,8 +163,8 @@ def test_tfidf_suggest_after_vocab_update_adds_subjects(tmpdir):
 
 
 def test_tfidf_suggest_after_vocab_update_removes_subject(tmpdir):
-    """A subject removed from the vocabulary after training is not suggested
-    and does not use up the limit."""
+    """A subject removed from the vocabulary or excluded after training is not
+    suggested and does not use up the limit."""
     vocab = [
         annif.vocab.Subject(
             uri=f"http://example.org/{letter}", labels={"en": label}, notation=None
@@ -188,8 +188,12 @@ def test_tfidf_suggest_after_vocab_update_removes_subject(tmpdir):
             ]
         )
     )
-    docs = [Document(text="beta testing gamma")]
+    docs = [Document(text="beta testing gamma"), Document(text="beta")]
     assert [s.subject_id for s in tfidf.suggest(docs)[0]] == [1]
+
+    # a subject excluded in the vocabulary settings of the project
+    project.subjects = annif.vocab.SubjectIndexFilter(project.subjects, {vocab[1].uri})
+    assert [s.subject_id for s in tfidf.suggest(docs)[0]] == [2]
 
     # a removed subject keeps its place in the vocabulary, but has no labels
     project.subjects = annif.vocab.SubjectIndexFile()
@@ -197,5 +201,27 @@ def test_tfidf_suggest_after_vocab_update_removes_subject(tmpdir):
         project.subjects.append(subject)
     batch = tfidf.suggest(docs)
 
-    assert batch.array.shape == (1, 3)
+    assert batch.array.shape == (2, 3)
     assert [s.subject_id for s in batch[0]] == [2]
+    assert batch.array.nnz == 1  # nothing for the second document
+
+
+def test_tfidf_active_mask_is_cached_until_vocab_changes():
+    subjects = annif.vocab.SubjectIndexFile()
+    subjects.append(annif.vocab.Subject("http://example.org/a", {"en": "alpha"}, None))
+    subjects.append(annif.vocab.Subject("http://example.org/b", None, None))  # removed
+    project = unittest.mock.Mock(subjects=subjects)
+    tfidf_type = annif.backend.get_backend("tfidf")
+    tfidf = tfidf_type(backend_id="tfidf", config_params={}, project=project)
+
+    first = tfidf._active_mask()
+    assert first.tolist() == [True, False]
+    # repeated calls reuse the cached mask without going through the vocabulary
+    assert tfidf._active_mask() is first
+
+    # an added subject or another subject index invalidates the cached mask
+    subjects.append(annif.vocab.Subject("http://example.org/c", {"en": "gamma"}, None))
+    assert tfidf._active_mask().tolist() == [True, False, True]
+    excluded = {"http://example.org/a", "http://example.org/c"}
+    project.subjects = annif.vocab.SubjectIndexFilter(subjects, excluded)
+    assert tfidf._active_mask().tolist() == [False, False, False]

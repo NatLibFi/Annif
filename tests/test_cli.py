@@ -15,11 +15,13 @@ import pytest
 from click.shell_completion import ShellComplete
 from click.testing import CliRunner
 from huggingface_hub.utils import HfHubHTTPError, HFValidationError
+from scipy.sparse import csr_array
 
 import annif.cli
 import annif.cli_util
 import annif.hfh_util
 import annif.parallel
+from annif.suggestion import SuggestionBatch
 
 runner = CliRunner(env={"ANNIF_CONFIG": "annif.default_config.TestingConfig"})
 
@@ -931,6 +933,21 @@ def test_index_jsonl(tmpdir):
     data2 = json.loads(lines[2])
     assert data2["text"] == "Harald Hirmuinen"
     assert data2["document_id"] == "HH"
+
+
+def test_index_skips_unavailable_subject(tmpdir):
+    docfile = tmpdir.join("documents.tsv")
+    docfile.write("text\t<http://example.org/none>")
+    # the first of the two suggested subjects is excluded in this project
+    batch = SuggestionBatch(csr_array([[0.75, 0.5]]))
+
+    with mock.patch("annif.project.AnnifProject.suggest", return_value=batch):
+        result = runner.invoke(annif.cli.cli, ["index", "dummy-exclude", str(docfile)])
+    assert not result.exception
+    assert result.exit_code == 0
+
+    data = json.loads(tmpdir.join("documents.annif.jsonl").read())
+    assert [hit["uri"] for hit in data["results"]] == ["http://example.org/none"]
 
 
 def test_index_tsv_with_language_override(tmpdir):

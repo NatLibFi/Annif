@@ -73,6 +73,9 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
     # defaults for uninitialized instances
     _tfidf_matrix = None
 
+    # cache of the subject index and the mask of its active subjects
+    _active_mask_cache = None
+
     MATRIX_FILE = "tfidf-matrix.npz"
     OLD_INDEX_FILE = "tfidf-index"
 
@@ -140,6 +143,26 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
             lambda obj, filename: save_npz(filename, obj),
         )
 
+    def _active_mask(self) -> np.ndarray:
+        """Return a boolean array that tells for each subject ID whether the
+        subject is active, i.e. neither removed from the vocabulary nor excluded.
+        The array is cached, because going through a large vocabulary for each
+        batch is slow."""
+
+        subjects = self.project.subjects
+        cached = self._active_mask_cache
+        if (
+            cached is not None
+            and cached[0] is subjects
+            and len(cached[1]) == len(subjects)
+        ):
+            return cached[1]
+
+        is_active = np.zeros(len(subjects), dtype=bool)
+        is_active[[subject_id for subject_id, _ in subjects.active]] = True
+        self._active_mask_cache = (subjects, is_active)
+        return is_active
+
     def _suggest_batch(
         self, documents: list[Document], params: dict[str, Any]
     ) -> SuggestionBatch:
@@ -159,9 +182,9 @@ class TFIDFBackend(mixins.TfidfVectorizerMixin, backend.AnnifBackend):
         similarities.resize((similarities.shape[0], len(self.project.subjects)))
         # Subjects removed or excluded since then must not get a score. Drop them
         # before applying the limit, so they don't replace valid suggestions.
-        is_active = np.zeros(similarities.shape[1], dtype=bool)
-        is_active[[subject_id for subject_id, _ in self.project.subjects.active]] = True
-        similarities.data[~is_active[similarities.indices]] = 0.0
-        similarities.eliminate_zeros()
+        is_active = self._active_mask()
+        if not is_active.all():
+            similarities.data[~is_active[similarities.indices]] = 0.0
+            similarities.eliminate_zeros()
 
         return SuggestionBatch(similarities).filter(int(params["limit"]))
